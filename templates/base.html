@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Steam 国区查价{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="logo" href="/">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
+      </span>
+      <span class="logo-text">STEAM<em>查价</em></span>
+    </a>
+
+    <form class="topsearch" method="get" action="/games">
+      <svg class="search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+      </svg>
+      <input type="text" name="q" value="{{ q or '' }}" placeholder="搜索游戏名、中文简称（如大镖客/星露谷）或 AppID">
+      <button type="submit">搜索</button>
+    </form>
+
+    <nav class="topnav">
+      <a href="/" class="{% if mode == 'home' %}on{% endif %}">首页</a>
+      <a href="/games" class="{% if mode == 'list' %}on{% endif %}">筛选找游</a>
+      <a href="/games?on_sale=1&sort=discount">特惠折扣</a>
+      <a href="/games?review=overwhelming,very_positive&sort=rating">口碑榜单</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <div class="foot-brand">STEAM查价 · 国区与全球 6 区价格参考工具</div>
+    <p>价格、折扣与评价口径来自 Steam 商店公开数据，汇率按参考基准折算，实际购买请以 Steam 结算页为准。</p>
+    <p class="foot-sub">课程作业作品 · 非 Valve 官方产品 · 支持本地离线筛选与 Steam 实时检索兜底</p>
+  </div>
+</footer>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

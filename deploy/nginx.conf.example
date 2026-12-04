@@ -1,0 +1,28 @@
+# Nginx 反向代理参考配置（Linux 云服务器将 80 端口转发到本机 5000 端口）
+# 放置路径示例：/etc/nginx/sites-available/steam-deals 或 /etc/nginx/conf.d/steam-deals.conf
+
+server {
+    listen 80;
+    server_name _;   # 如有已备案域名，可改为你的域名
+
+    client_max_body_size 4m;
+
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 留足超时时间给 Steam 实时搜索与 6 区并发查价
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+    }
+
+    location /static/ {
+        alias /opt/steam-deals/static/;
+        expires 7d;
+    }
+}

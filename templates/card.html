@@ -1,0 +1,31 @@
+<a class="card{% if g.is_live %} card-live{% endif %}" href="/games/{{ g.app_id }}">
+  <div class="cover">
+    <div class="cover-ph">{{ g.name[:2] }}</div>
+    {% if g.header_image %}
+      <img src="{{ g.header_image }}" alt="{{ g.name }}" loading="lazy"
+           {% if g.fallback_image %}data-fallback="{{ g.fallback_image }}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}else{this.remove();}"{% else %}onerror="this.remove()"{% endif %}>
+    {% endif %}
+    {% if g.discount_percent %}<span class="disc">-{{ g.discount_percent }}%</span>{% endif %}
+    {% if g.is_live %}<span class="live-tag">Steam 实时</span>{% endif %}
+  </div>
+  <div class="card-body">
+    <h3 class="name" title="{{ g.name }}">{{ g.name }}</h3>
+    <div class="prices">
+      <span class="price{% if g.price_status == 'free' %} price-free{% endif %}">{{ g.price_text }}</span>
+      {% if g.original_price and g.original_price != g.current_price %}
+        <s class="orig">{{ g.original_text }}</s>
+      {% endif %}
+      {% if g.badge_cn %}<span class="badge b-{{ g.low_badge }}">{{ g.badge_cn }}</span>{% endif %}
+    </div>
+    <div class="meta">
+      <span class="review">
+        <i class="r-dot {% if g.review_level in ('overwhelming','very_positive') %}dot-great{% elif g.review_level in ('positive','mostly_positive') %}dot-good{% elif g.review_level == 'mixed' %}dot-mix{% elif g.review_level in ('mostly_negative','negative','very_negative') %}dot-bad{% else %}dot-none{% endif %}"></i>
+        <span class="review-label">{{ g.review_cn }}{% if g.review_percent is not none %} {{ g.review_percent|int }}%{% endif %}</span>
+      </span>
+      <span class="meta-right">
+        {% if g.genres_list %}<span class="g-pill">{{ g.genres_list[0] }}</span>{% elif g.is_live %}<span class="g-pill g-live">点击入库</span>{% endif %}
+        {% if g.schinese %}<span class="lang">简中</span>{% endif %}
+      </span>
+    </div>
+  </div>
+</a>

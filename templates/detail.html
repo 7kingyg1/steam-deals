@@ -1,0 +1,233 @@
+{% extends 'base.html' %}
+{% block title %}
+  {% if game %}{{ game.name }} · {% else %}游戏不存在 · {% endif %}Steam 国区查价
+{% endblock %}
+
+{% block content %}
+{% if not game %}
+  <section class="empty-state">
+    {% if fetch_error %}
+      <h2>暂时无法从 Steam 获取该游戏</h2>
+      <p>AppID {{ app_id }} 不在本地库中，实时请求 Steam 时受限（{{ fetch_error }}）。</p>
+      <div class="empty-actions">
+        <a href="/games/{{ app_id }}?refresh=1">点击重试</a>
+        <a href="{{ steam_url }}" target="_blank" rel="noopener noreferrer">前往 Steam 商店查看</a>
+        <a href="/games">返回筛选页</a>
+      </div>
+    {% else %}
+      <h2>没有这款游戏</h2>
+      <p>AppID {{ app_id }} 不在库里，可能尚未发售或已从 Steam 国区下架。</p>
+      <div class="empty-actions">
+        <a href="{{ steam_url }}" target="_blank" rel="noopener noreferrer">去 Steam 商店核对</a>
+        <a href="/games">返回筛选页</a>
+      </div>
+    {% endif %}
+  </section>
+{% else %}
+<div class="detail-top">
+  <p class="crumb"><a href="/">首页</a> <span>/</span> <a href="/games">筛选找游</a> <span>/</span> <strong>{{ game.name }}</strong></p>
+  <span class="appid-chip">AppID {{ game.app_id }}</span>
+</div>
+
+{% if sync_notice %}
+  <div class="sync-banner">{{ sync_notice }}</div>
+{% endif %}
+
+<section class="detail-head">
+  <div class="detail-cover">
+    <div class="cover-ph">{{ game.name[:2] }}</div>
+    {% if game.header_image %}
+      <img src="{{ game.header_image }}" alt="{{ game.name }}"
+           {% if game.fallback_image %}data-fallback="{{ game.fallback_image }}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}else{this.remove();}"{% else %}onerror="this.remove()"{% endif %}>
+    {% endif %}
+    {% if game.discount_percent %}<span class="disc disc-lg">-{{ game.discount_percent }}%</span>{% endif %}
+  </div>
+  <div class="detail-title">
+    <h1>{{ game.name }}</h1>
+    {% if game.name_en and game.name_en != game.name %}
+      <p class="en">{{ game.name_en }}</p>
+    {% endif %}
+    <div class="tags">
+      {% for gname in game.genres_list %}<span class="tag">{{ gname }}</span>{% endfor %}
+      {% for m in game.modes_list %}<span class="tag tag-mode">{{ m }}</span>{% endfor %}
+      {% if game.schinese %}<span class="tag tag-lang">支持简体中文</span>{% endif %}
+      {% if game.is_free %}<span class="tag tag-free">永久免费</span>{% endif %}
+    </div>
+    {% if game.short_description %}
+      <p class="head-desc">{{ game.short_description }}</p>
+    {% endif %}
+  </div>
+</section>
+
+<div class="detail-grid">
+  <section class="panel price-panel">
+    <div class="panel-kicker">Steam 国区现价</div>
+    <div class="price-line">
+      <span class="big-price{% if game.price_status == 'free' %} price-free{% endif %}">{{ game.price_text }}</span>
+      {% if game.original_price and game.original_price != game.current_price %}
+        <s class="orig orig-lg">{{ game.original_text }}</s>
+        <span class="disc-text">-{{ game.discount_percent }}%</span>
+      {% endif %}
+    </div>
+
+    {% if game.badge_cn %}
+      <div class="verdict v-{{ game.low_badge }}">
+        <span class="badge b-{{ game.low_badge }} big">{{ game.badge_cn }}</span>
+        {% if game.gap_value == 0 %}
+          <p>当前价格就是历史最低价，适合直接入手。</p>
+        {% elif game.gap_value %}
+          <p>距离史低还差 {{ game.gap_text }}（高 {{ game.premium_percent }}%），不急可以再等。</p>
+        {% endif %}
+      </div>
+    {% elif game.price_status == 'free' %}
+      <div class="verdict v-equal"><span class="badge b-equal big">免费</span><p>永久免费，直接入库即可。</p></div>
+    {% elif game.price_status == 'unavailable' %}
+      <div class="verdict v-above"><span class="badge b-above big">国区暂无售价</span><p>可能锁区或已下架。</p></div>
+    {% else %}
+      <div class="verdict v-above"><span class="badge b-above big">暂无史低数据</span><p>史低从首次采集开始积累。</p></div>
+    {% endif %}
+
+    <div class="detail-btns">
+      <a class="buy" href="{{ steam_url }}" target="_blank" rel="noopener noreferrer">
+        前往 Steam 商店
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+        </svg>
+      </a>
+      <a class="refresh-btn" href="/games/{{ game.app_id }}?refresh=1">刷新实时价</a>
+    </div>
+    <p class="sync">数据更新于 {{ game.last_synced_at or ('实时快照（点击刷新可尝试落盘）' if game.is_live else '未知') }}</p>
+  </section>
+
+  <section class="panel stats-panel">
+    <div class="stat">
+      <span class="stat-label">历史最低价</span>
+      <span class="stat-value">{{ game.low_text }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">史低发生日期</span>
+      <span class="stat-value">{{ game.low_date or '—' }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">本次距史低</span>
+      <span class="stat-value">{% if game.gap_value is not none %}{{ game.gap_text }}{% else %}—{% endif %}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">国区原价</span>
+      <span class="stat-value">{{ game.original_text }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">发售日期</span>
+      <span class="stat-value">{{ game.release_date or '—' }}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">价格记录</span>
+      <span class="stat-value">{{ game.snapshot_count }} 条</span>
+    </div>
+  </section>
+</div>
+
+{% if region_cmp and region_cmp.rows %}
+<section class="panel region-panel">
+  <div class="region-head">
+    <div>
+      <h2>全球 6 区跨区比价</h2>
+      <p class="panel-sub">按折合人民币由低到高排列，一眼看清国区与海外主流区差价</p>
+    </div>
+    <a class="region-refresh" href="/games/{{ game.app_id }}?refresh_regions=1">刷新跨区价格</a>
+  </div>
+  {% if region_cmp.summary %}
+    <p class="region-summary">{{ region_cmp.summary }}</p>
+  {% endif %}
+  {% if region_error %}
+    <p class="region-warn">{{ region_error }}</p>
+  {% endif %}
+  <div class="table-scroll">
+    <table class="region-table">
+      <thead>
+        <tr>
+          <th>地区</th>
+          <th>当地现价</th>
+          <th>折扣</th>
+          <th>折合人民币</th>
+          <th>与国区对比</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in region_cmp.rows %}
+          <tr class="{% if r.is_cn %}row-cn{% endif %}">
+            <td>
+              <span class="cc-pill{% if r.is_cn %} cc-cn{% endif %}">{{ r.region_tag }}</span>
+              <span class="r-name">{{ r.region_name }}</span>
+              {% if r.is_cheapest and r.price_status in ('normal', 'free') %}
+                <span class="low-pill">最低价</span>
+              {% endif %}
+            </td>
+            <td>
+              <strong class="r-price">{{ r.formatted_price }}</strong>
+              {% if r.formatted_orig and r.discount_percent %}
+                <s class="orig">{{ r.formatted_orig }}</s>
+              {% endif %}
+            </td>
+            <td>
+              {% if r.discount_percent %}
+                <span class="disc-text">-{{ r.discount_percent }}%</span>
+              {% else %}
+                <span class="muted-dash">—</span>
+              {% endif %}
+            </td>
+            <td class="r-cny-cell">
+              <span class="r-cny">{{ r.cny_text }}</span>
+              {% if r.bar_width %}
+                <span class="cny-bar"><i class="{% if r.is_cheapest %}bar-low{% elif r.is_cn %}bar-cn{% endif %}" style="width: {{ r.bar_width }}%"></i></span>
+              {% endif %}
+            </td>
+            <td><span class="diff-tag {{ r.diff_class }}">{{ r.diff_text }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="note">
+    覆盖国区（CN）及美区（US）、日区（JP）、港区（HK）、土耳其区（TR，MENA-USD）、乌克兰区（UA）；
+    按{{ region_cmp.rate_source }}折算人民币，仅供参考，以 Steam 实际结算为准。
+  </p>
+</section>
+{% endif %}
+
+<div class="detail-bottom-grid">
+  <section class="panel review-panel">
+    <h2>玩家口碑</h2>
+    <div class="review-box">
+      <div class="review-score-row">
+        <span class="review-cn">{{ game.review_text }}</span>
+        {% if game.review_percent is not none %}
+          <span class="review-pct {% if game.review_percent >= 80 %}pct-great{% elif game.review_percent >= 70 %}pct-good{% elif game.review_percent >= 40 %}pct-mix{% else %}pct-bad{% endif %}">{{ game.review_percent|int }}%</span>
+        {% endif %}
+      </div>
+      {% if game.review_percent is not none %}
+        <span class="bar"><i class="{% if game.review_percent >= 80 %}fill-great{% elif game.review_percent >= 70 %}fill-good{% elif game.review_percent >= 40 %}fill-mix{% else %}fill-bad{% endif %}" style="width: {{ game.review_percent|int }}%"></i></span>
+      {% endif %}
+    </div>
+    <p class="note">
+      评分档严格对齐 Steam 商店官方中文档位；评测数少于 100 条记为「评价较少」，不参与评分筛选。
+    </p>
+  </section>
+
+  {% if game.snapshots %}
+  <section class="panel">
+    <h2>最近价格记录</h2>
+    <table class="snap-table">
+      <thead><tr><th>采集时间</th><th>国区价格</th></tr></thead>
+      <tbody>
+        {% for s in game.snapshots %}
+          <tr><td>{{ s.captured_at }}</td><td class="snap-price">{{ '¥%.2f'|format(s.price / 100) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="note">仅在价格发生变化时追加记录，完整保留史低轨迹。</p>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

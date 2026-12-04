@@ -1,0 +1,14 @@
+# Render Blueprint 配置（上传 steam-deals 目录到 GitHub 后，在 Render 新建 Blueprint 即可自动识别）
+services:
+  - type: web
+    name: steam-cn-deals
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PYTHON_VERSION
+        value: 3.12.7

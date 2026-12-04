@@ -1,0 +1,22 @@
+# systemd 后台守护服务示例（开机自启 + 崩溃自动拉起）
+# 使用方法：
+#   1. 将 WorkingDirectory 与 ExecStart 中的路径改为服务器实际路径
+#   2. 复制到 /etc/systemd/system/steam-deals.service
+#   3. 执行：sudo systemctl daemon-reload && sudo systemctl enable --now steam-deals
+#   4. 查看状态：sudo systemctl status steam-deals
+
+[Unit]
+Description=Steam CN Deals & Multi-Region Price Web Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/steam-deals
+Environment="HOST=127.0.0.1"
+Environment="PORT=5000"
+ExecStart=/usr/bin/python3 /opt/steam-deals/run.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

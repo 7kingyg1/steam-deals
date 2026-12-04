@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}Steam 国区查价 · 首页{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-main">
+    <div class="hero-eyebrow">
+      <span class="eyebrow-dot"></span>
+      Steam 国区查价 · 全球 6 区跨区比价 · 全库实时兜底
+    </div>
+    <h1>把每一笔折扣、史低与跨区差价算清楚</h1>
+    <p class="hero-sub">支持按折扣程度、游戏类型与官方评分档多维筛选，免登录、筛选条件全在网址里可一键分享；搜不到时自动实时检索 Steam 全库并缓存入库。</p>
+
+    <form class="hero-search" method="get" action="/games">
+      <svg class="hero-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+      </svg>
+      <input type="text" name="q" placeholder="输入游戏名、中文简称或 AppID，例如：巫师 / 大镖客 / 双人成行 / 纸嫁衣">
+      <button type="submit">立即查价</button>
+    </form>
+
+    <div class="quick-chips">
+      <span class="quick-label">快捷入口：</span>
+      <a href="/games?discount=max&sort=discount">75% 以上骨折</a>
+      <a href="/games?review=overwhelming,very_positive&sort=rating">好评如潮 / 特别好评</a>
+      <a href="/games?max_price=50&on_sale=1">50 元以下特惠</a>
+      <a href="/games?schinese=1&on_sale=1">简中打折</a>
+      <a href="/games?free_only=1&sort=rating">免费热门</a>
+      <a href="/games?low=new">今日新史低</a>
+    </div>
+  </div>
+
+  <div class="hero-kpis">
+    <a class="kpi" href="/games">
+      <span class="kpi-val">{{ total }}</span>
+      <span class="kpi-name">本地精选游戏</span>
+      <span class="kpi-desc">SQLite 毫秒级组合筛选</span>
+    </a>
+    <a class="kpi" href="/games?on_sale=1&sort=discount">
+      <span class="kpi-val">{{ on_sale_count }}</span>
+      <span class="kpi-name">正在打折</span>
+      <span class="kpi-desc">国区现价与史低状态监控</span>
+    </a>
+    <a class="kpi" href="/games/292030">
+      <span class="kpi-val">6 大区</span>
+      <span class="kpi-name">全球跨区比价</span>
+      <span class="kpi-desc">国/美/日/港/土/乌 · 已预置 {{ region_count }} 款</span>
+    </a>
+    <a class="kpi" href="/games?q=纸嫁衣">
+      <span class="kpi-val">全库兜底</span>
+      <span class="kpi-name">实时检索入库</span>
+      <span class="kpi-desc">支持中文俗名与详情三级容错</span>
+    </a>
+  </div>
+</section>
+
+{% set has_data = low_deals or top_rated or budget %}
+{% if not has_data %}
+  <section class="empty-state">
+    <h2>数据准备中</h2>
+    <p>数据库里还没有可展示的游戏，先跑一次采集：</p>
+    <code>python collect.py --limit 50 --ratings data/pool.json</code>
+  </section>
+{% endif %}
+
+{% if low_deals %}
+<section class="section">
+  <div class="section-head">
+    <div class="section-title">
+      <h2>史低好价</h2>
+      <span class="section-sub">折扣 40% 及以上的当前平史低热门大作</span>
+    </div>
+    <a class="more-link" href="/games?on_sale=1&sort=discount">查看全部 →</a>
+  </div>
+  <div class="grid grid-home">
+    {% for g in low_deals %}{% include 'card.html' %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if top_rated %}
+<section class="section">
+  <div class="section-head">
+    <div class="section-title">
+      <h2>口碑最好</h2>
+      <span class="section-sub">玩家评测 500+ 条、好评率最高的殿堂级作品</span>
+    </div>
+    <a class="more-link" href="/games?review=overwhelming,very_positive&sort=rating">查看全部 →</a>
+  </div>
+  <div class="grid grid-home">
+    {% for g in top_rated %}{% include 'card.html' %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if budget %}
+<section class="section">
+  <div class="section-head">
+    <div class="section-title">
+      <h2>30 元以下口碑佳作</h2>
+      <span class="section-sub">好评率 ≥80%、一杯奶茶钱就能入手的高性价比游戏</span>
+    </div>
+    <a class="more-link" href="/games?max_price=30&sort=rating">查看全部 →</a>
+  </div>
+  <div class="grid grid-home">
+    {% for g in budget %}{% include 'card.html' %}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<p class="data-note">
+  本地缓存库已收录 <strong>{{ total }}</strong> 款热门与折扣游戏（支持全 Steam 国区实时搜索，点击任意未收录游戏自动同步入库）；最后同步时间：{{ updated or '尚未同步' }}。
+  新史低 {{ new_count }} 款、平史低 {{ equal_count }} 款；史低从本项目首次采集开始积累。
+</p>
+{% endblock %}

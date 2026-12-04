@@ -1,0 +1,189 @@
+{% extends 'base.html' %}
+{% block title %}
+  {% if filters.q %}{{ filters.q }} · {% endif %}筛选 · Steam 国区查价
+{% endblock %}
+
+{% block content %}
+<div class="list-top">
+  <nav class="quick-tabs" aria-label="快捷筛选">
+    {% for label, href in quick %}
+      <a href="{{ href }}" class="{% if label == active_quick %}on{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <button class="copy-url-btn" type="button" data-copy-url>
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+    </svg>
+    <span>复制筛选链接</span>
+  </button>
+</div>
+
+<button class="filter-toggle" type="button" data-toggle="filters">展开筛选条件</button>
+
+<div class="layout">
+  <aside class="filters">
+    <div class="filters-head">
+      <h3>筛选条件</h3>
+      <a href="/games" class="reset-top">重置</a>
+    </div>
+    <form method="get" action="/games" id="filter-form">
+      <div class="field">
+        <label for="q">关键词</label>
+        <input type="text" id="q" name="q" value="{{ filters.q }}" placeholder="游戏名 / 中文简称 / AppID">
+      </div>
+
+      <div class="field">
+        <label for="max_price">价格上限（元）</label>
+        <input type="number" id="max_price" name="max_price" min="0" max="999"
+               value="{{ filters.max_price }}" placeholder="不限">
+      </div>
+
+      <fieldset class="field">
+        <legend>折扣程度</legend>
+        {% for code, label in discount_opts %}
+          <label class="chk">
+            <input type="checkbox" name="discount" value="{{ code }}"
+                   {% if code in filters.discount %}checked{% endif %}>
+            <span>{{ label }}</span>
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>游戏类型<span class="hint">可多选 · 任一命中</span></legend>
+        {% for gname, cnt in genre_opts %}
+          <label class="chk">
+            <input type="checkbox" name="genre" value="{{ gname }}"
+                   {% if gname in filters.genre %}checked{% endif %}>
+            <span>{{ gname }}</span><em>{{ cnt }}</em>
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>评分档<span class="hint">Steam 官方口径</span></legend>
+        {% for code, label, cnt in review_opts %}
+          <label class="chk">
+            <input type="checkbox" name="review" value="{{ code }}"
+                   {% if code in filters.review %}checked{% endif %}>
+            <span>{{ label }}</span><em>{{ cnt }}</em>
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>快捷偏好</legend>
+        <label class="chk">
+          <input type="checkbox" name="schinese" value="1" {% if filters.schinese %}checked{% endif %}>
+          <span>支持简体中文</span>
+        </label>
+        <label class="chk">
+          <input type="checkbox" name="on_sale" value="1" {% if filters.on_sale %}checked{% endif %}>
+          <span>只看打折</span>
+        </label>
+        <label class="chk">
+          <input type="checkbox" name="free_only" value="1" {% if filters.free_only %}checked{% endif %}>
+          <span>只看免费</span>
+        </label>
+      </fieldset>
+
+      <div class="field">
+        <label for="sort">排序方式</label>
+        <select id="sort" name="sort" data-auto-submit>
+          {% for code, label in sort_opts %}
+            <option value="{{ code }}" {% if filters.sort == code %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="primary">应用筛选</button>
+        <a href="/games" class="reset">清空条件</a>
+      </div>
+    </form>
+  </aside>
+
+  <section class="results">
+    <div class="result-bar">
+      <div class="result-head">
+        <h2>本地库找到 <strong>{{ total }}</strong> 款{% if live_items %}，Steam 实时补充 <strong>{{ live_items|length }}</strong> 款{% endif %}</h2>
+        <span class="page-info">第 {{ page }} / {{ pages }} 页</span>
+      </div>
+
+      {% if alias_terms %}
+        <p class="alias-note">中文别名已自动扩展匹配：{{ alias_terms|join(' / ') }}</p>
+      {% endif %}
+
+      {% if chips %}
+        <div class="active-chips">
+          {% for label, href in chips %}
+            <a class="chip" href="{{ href }}">{{ label }}<i>×</i></a>
+          {% endfor %}
+          <a class="chip chip-clear" href="/games">清空全部</a>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if live_search_url %}
+      <div class="live-prompt">
+        <span>本地库仅展示热门与折扣样本，没找到想找的冷门或新作？</span>
+        <a href="{{ live_search_url }}">去 Steam 国区全库实时搜索“{{ filters.q }}” →</a>
+      </div>
+    {% endif %}
+
+    {% if live_error %}
+      <div class="live-warn">{{ live_error }}</div>
+    {% endif %}
+
+    {% if items %}
+      <div class="grid grid-3">
+        {% for g in items %}{% include 'card.html' %}{% endfor %}
+      </div>
+
+      {% if pages > 1 %}
+        <nav class="pager" aria-label="分页导航">
+          {% if prev_url %}<a href="{{ prev_url }}">← 上一页</a>{% endif %}
+          {% for p, href in links %}
+            <a href="{{ href }}" class="{% if p == page %}on{% endif %}">{{ p }}</a>
+          {% endfor %}
+          {% if next_url %}<a href="{{ next_url }}">下一页 →</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% endif %}
+
+    {% if live_items %}
+      <section class="live-section">
+        <div class="live-head">
+          <div>
+            <h3><span class="live-pill-hd">LIVE</span>Steam 国区商店实时搜索结果（{{ live_items|length }} 款）</h3>
+            <p>实时查询自 Steam 全库，点击任意游戏进入详情页后将自动抓取完整信息与 6 区比价并缓存入本地库。</p>
+          </div>
+        </div>
+        <div class="grid grid-3">
+          {% for g in live_items %}{% include 'card.html' %}{% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if not items and not live_items %}
+      <div class="empty">
+        <h3>没有找到符合全部条件的游戏</h3>
+        {% if filters.low == 'new' %}
+          <p>新史低要等第二次采集出现更低价格才会产生；首轮入库的记录按「平史低」处理，可以先看平史低。</p>
+        {% else %}
+          <p>可以放宽一个条件再试：</p>
+        {% endif %}
+        <div class="empty-actions">
+          {% if relax.max_price %}<a href="{{ relax.max_price }}">不设价格上限</a>{% endif %}
+          {% if relax.genre %}<a href="{{ relax.genre }}">去掉类型限制</a>{% endif %}
+          {% if relax.review %}<a href="{{ relax.review }}">不限评分档</a>{% endif %}
+          {% if relax.discount %}<a href="{{ relax.discount }}">去掉折扣限制</a>{% endif %}
+          {% if relax.live_only and not live_triggered %}<a href="{{ relax.live_only }}">去 Steam 全库实时搜索</a>{% endif %}
+          <a href="/games">清空全部条件</a>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
