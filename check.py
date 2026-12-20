@@ -15,10 +15,12 @@
 """
 
 import argparse
+import re
 import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / 'steam.db'
@@ -183,6 +185,26 @@ def check_web_and_filters(conn, live_test=False):
     add('筛选正确性', '中文俗名别名搜索：大镖客',
         any('Red Dead' in n for n in alias_names),
         '命中 %d 条（%s）' % (alias_data.get('total', 0), ', '.join(alias_names[:2])))
+
+    # 3.8 搜索健壮性：数字按整词匹配、% _ 按字面量（老师检查发现的两个问题）
+    q1 = c.get('/api/games?q=1&live=0').get_json()
+    q1_items = q1.get('items', [])
+    token_1 = re.compile(r'(?<![0-9A-Za-z])1(?![0-9A-Za-z])')
+    q1_bad = [x['name'] for x in q1_items
+              if not token_1.search((x.get('name') or '') + ' ' + (x.get('name_en') or ''))]
+    add('筛选正确性', '搜索 1 只命中整词 1（不含 one / 2012）',
+        bool(q1_items) and not q1_bad,
+        '命中 %d 条，越界 %d 条' % (q1.get('total', 0), len(q1_bad)))
+
+    wild = c.get('/api/games?q=' + quote('%s%') + '&live=0').get_json()
+    add('筛选正确性', '搜索 %s% 按字面量处理（不通配膨胀）',
+        wild.get('total', -1) == 0,
+        '命中 %d 条' % wild.get('total', -1))
+
+    wild_genre = c.get('/api/games?genre=' + quote('%') + '&live=0').get_json()
+    add('筛选正确性', '类型参数中的 % 不作通配符',
+        wild_genre.get('total', -1) == 0,
+        '命中 %d 条' % wild_genre.get('total', -1))
 
     # 4 页面与接口状态码（带 live=0 确保纯本地离线路径稳定且快速）
     pages = [

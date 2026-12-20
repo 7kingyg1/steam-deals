@@ -15,7 +15,9 @@
     /healthz          存活探针
 """
 
+import re
 import sqlite3
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -82,11 +84,64 @@ MODE_CN = {
 MULTI_PARAMS = ('genre', 'discount', 'review')
 
 
+# ------------------------------------------------------------------ 搜索匹配
+# 旧实现用 LIKE '%' + 关键词 + '%' 拼通配符，有两个问题：
+#   1) 用户输入的 % 和 _ 会被 SQLite 当成通配符，搜 "%s%" 等于搜所有含 s 的游戏；
+#   2) Steam 实时搜索对 "1" 会返回 "One ..." 之类的结果，之前直接原样展示。
+# 现在本地库与实时结果共用下面一套“词匹配”规则：
+#   - 纯中文/字母/数字/空格：中文按子串，英文数字按整词（搜 1 不会命中 one、2012）；
+#   - 含符号（如 %、_、&、:）：按字面量匹配，% 和 _ 不再当通配符。
+_CJK_CHARS = '\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff'
+_PLAIN_Q_RE = re.compile(r'^[0-9A-Za-z\s' + _CJK_CHARS + r']+$')
+_CJK_TOKEN_RE = re.compile(r'^[' + _CJK_CHARS + r']+$')
+_TOKEN_SPLIT_RE = re.compile(r'[0-9A-Za-z]+|[' + _CJK_CHARS + r']+')
+
+
+@lru_cache(maxsize=512)
+def _token_pattern(token):
+    return re.compile(r'(?<![0-9A-Za-z])' + re.escape(token) + r'(?![0-9A-Za-z])', re.I)
+
+
+def text_matches_query(term, text):
+    """单段文本是否命中搜索词（本地 SQL 与 Steam 实时结果共用）。"""
+    term = (term or '').strip()
+    if not term or not text:
+        return False
+    if _PLAIN_Q_RE.match(term):
+        for token in _TOKEN_SPLIT_RE.findall(term):
+            if _CJK_TOKEN_RE.match(token):
+                if token not in text:
+                    return False
+            elif not _token_pattern(token).search(text):
+                return False
+        return True
+    # 含符号：整串按字面量查找（大小写不敏感），不做通配符解释
+    return term.lower() in text.lower()
+
+
+def _sql_match_term(name, name_en, term):
+    return 1 if (text_matches_query(term, name or '') or text_matches_query(term, name_en or '')) else 0
+
+
+def item_matches_terms(item, terms):
+    """Steam 实时结果必须真正命中搜索词（或中文别名）才展示。"""
+    if not terms:
+        return True
+    name = item.get('name') or ''
+    name_en = item.get('name_en') or ''
+    return any(text_matches_query(t, name) or text_matches_query(t, name_en) for t in terms)
+
+
+def _escape_like(value):
+    return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+
+
 # ------------------------------------------------------------------ 数据库
 def get_db():
     if 'db' not in g:
         g.db = sqlite3.connect(str(DB_PATH), timeout=15)
         g.db.row_factory = sqlite3.Row
+        g.db.create_function('MATCH_TERM', 3, _sql_match_term, deterministic=True)
     return g.db
 
 
@@ -201,17 +256,16 @@ def build_where(f):
         terms = expand_query_terms(f['q'])
         q_parts = []
         for t in terms:
-            like = '%' + t + '%'
-            q_parts.append('(name LIKE ? OR name_en LIKE ?)')
-            params += [like, like]
+            q_parts.append('MATCH_TERM(name, name_en, ?) = 1')
+            params.append(t)
         q_parts.append('CAST(app_id AS TEXT) = ?')
         params.append(f['q'])
         where.append('(' + ' OR '.join(q_parts) + ')')
     if f['genre']:
         parts = []
         for gname in f['genre']:
-            parts.append('genres LIKE ?')
-            params.append('%' + gname + '%')
+            parts.append("genres LIKE ? ESCAPE '\\'")
+            params.append('%' + _escape_like(gname) + '%')
         where.append('(' + ' OR '.join(parts) + ')')
     if f['discount']:
         where.append('(' + ' OR '.join(DISCOUNT_SQL[x] for x in f['discount']) + ')')
@@ -264,10 +318,13 @@ def _match_discount(disc, code):
 
 
 def filter_live_items(raw_items, f, exclude_ids):
-    """对 Steam 实时搜索结果去重，并在用户勾选价格/折扣/评分条件时做同步过滤。"""
+    """对 Steam 实时搜索结果做「关键词命中」校验与去重，并同步过滤价格/折扣/评分条件。"""
+    terms = expand_query_terms(f['q']) if f['q'] else []
     out = []
     for item in raw_items:
         if item['app_id'] in exclude_ids:
+            continue
+        if not item_matches_terms(item, terms):
             continue
         if f['free_only'] and item.get('price_status') != 'free':
             continue
@@ -629,10 +686,12 @@ def api_live_search():
     if not q:
         return jsonify({'query': '', 'expanded_terms': [], 'total': 0, 'items': [], 'error': None})
     raw_items, err = search_steam_live(q, limit=limit)
+    terms = expand_query_terms(q)
+    raw_items = [x for x in raw_items if item_matches_terms(x, terms)]
     items = [to_game(x) for x in raw_items]
     return jsonify({
         'query': q,
-        'expanded_terms': expand_query_terms(q),
+        'expanded_terms': terms,
         'total': len(items),
         'items': items,
         'error': err,
